@@ -1,0 +1,24 @@
+# 本地大体积行情、Qlib 二进制特征库与商业版权研报 PDF 隔离
+data/*.parquet
+data/*.csv
+data/*.h5
+raw_wind_csv/
+qlib_data/
+reports/*.pdf
+my_reports/
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.log
+
+# 编辑器与系统临时文件
+.vscode/
+.idea/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+~$*

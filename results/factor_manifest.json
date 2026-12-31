@@ -1,0 +1,191 @@
+[
+  {
+    "loop_idx": 0,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "CUT_PRICE_STATE_VOLAMP_20D",
+    "py_file": "L0_Stage1_PDF_Report_CUT_PRICE_STATE_VOLAMP_20D.py",
+    "description": "过去20日滚动窗口内，按日内四价重心P_t分位数切割出最低25%低价态和最高25%高价态，分别计算低价态和高价态下'相对放量率×日内真实振幅'的对数压缩值va_t的条件均值，并作差。正值越大代表低点放量振荡承接越强、高点放量分歧派发越少。",
+    "formulation": "P\\_t = (\\$open\\_t + \\$high\\_t + \\$low\\_t + \\$close\\_t) / 4.0 \\\\ rv\\_t = \\$volume\\_t / (RollingMean(\\$volume, 20)_t + eps) \\\\ amp\\_t = (\\$high\\_t - \\$low\\_t) / (\\$close_{t-1} + eps) \\\\ va\\_t = \\log(1.0 + rv\\_t \\cdot amp\\_t) \\\\ W\\_t = \\{t-19, \\ldots, t\\} \\\\ Q25\\_t = RollingQuantile(P, 20, q=0.25)_t \\\\ Q75\\_t = RollingQuantile(P, 20, q=0.75)_t \\\\ LowStateMean\\_t = \\frac{\\sum_{s \\in W\\_t} va_s \\cdot I(P_s \\leq Q25\\_t)}{\\sum_{s \\in W\\_t} I(P_s \\leq Q25\\_t) + eps} \\\\ HighStateMean\\_t = \\frac{\\sum_{s \\in W\\_t} va_s \\cdot I(P_s \\geq Q75\\_t)}{\\sum_{s \\in W\\_t} I(P_s \\geq Q75\\_t) + eps} \\\\ CUT\\_PRICE\\_STATE\\_VOLAMP\\_20D_t = LowStateMean\\_t - HighStateMean\\_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 0,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "SURGE_VOL_POS_CUT_20_60",
+    "py_file": "L0_Stage1_PDF_Report_SURGE_VOL_POS_CUT_20_60.py",
+    "description": "在20日窗口内按事前对数成交量脉冲shock_t识别前25%的破局激增放量日与其余75%的常态均衡日，计算这些日子在60日价格通道中的位置方向Dir60_t（低点+1，高点-1），并分别对激增放量日（加权1+max(shock,0)）和常态日计算Dir60_t的条件均值，作差。剥离传统超跌反转干扰，提取破局放量时刻的高低位置增量。",
+    "formulation": "lv\\_t = \\log(\\$volume\\_t + 1.0) \\\\ lv\\_med\\_prev\\_t = Shift(RollingMedian(lv, 20), 1)_t \\\\ shock\\_t = lv\\_t - lv\\_med\\_prev\\_t \\\\ H60\\_t = RollingMax(\\$high, 60)_t \\\\ L60\\_t = RollingMin(\\$low, 60)_t \\\\ Pos60\\_t = \\frac{\\$close\\_t - L60\\_t}{H60\\_t - L60\\_t + eps} \\\\ Dir60\\_t = 1.0 - 2.0 \\cdot Pos60\\_t \\\\ W\\_t = \\{t-19, \\ldots, t\\} \\\\ Q75_shock\\_t = RollingQuantile(shock, 20, q=0.75)_t \\\\ SurgeMask\\_s = I(shock_s \\geq Q75_shock\\_t) \\\\ NormMask\\_s = I(shock_s < Q75_shock\\_t) \\\\ SurgePos\\_t = \\frac{\\sum_{s \\in W\\_t} Dir60_s \\cdot (1.0 + \\max(shock_s, 0.0)) \\cdot SurgeMask\\_s}{\\sum_{s \\in W\\_t} SurgeMask\\_s + eps} \\\\ NormPos\\_t = \\frac{\\sum_{s \\in W\\_t} Dir60_s \\cdot NormMask\\_s}{\\sum_{s \\in W\\_t} NormMask\\_s + eps} \\\\ SURGE\\_VOL\\_POS\\_CUT\\_20\\_60_t = SurgePos\\_t - NormPos\\_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 0,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "UBL_ASYM_SHADOW_VOL_20D",
+    "py_file": "L0_Stage1_PDF_Report_UBL_ASYM_SHADOW_VOL_20D.py",
+    "description": "结合异常放量门控与非对称影线：低位（Pos20_t低）时用威廉下影线比率WD_t乘以放量门控gate_vol_t衡量买盘承接，高位（Pos20_t高）时用蜡烛上影线比率US_t乘以gate_vol_t衡量抛压，分别计算20日均值，并减去高位上影抛压的20日均值和0.5倍标准差。",
+    "formulation": "range\\_t = \\$high\\_t - \\$low\\_t \\\\ WD\\_t = \\begin{cases} \\frac{\\$close\\_t - \\$low\\_t}{range\\_t + eps} & \\text{if } range\\_t > eps \\\\ 0.5 & \\text{otherwise} \\end{cases} \\\\ US\\_t = \\begin{cases} \\frac{\\$high\\_t - \\max(\\$open\\_t, \\$close\\_t)}{range\\_t + eps} & \\text{if } range\\_t > eps \\\\ 0.0 & \\text{otherwise} \\end{cases} \\\\ H20\\_t = RollingMax(\\$high, 20)_t \\\\ L20\\_t = RollingMin(\\$low, 20)_t \\\\ Pos20\\_t = \\frac{\\$close\\_t - L20\\_t}{H20\\_t - L20\\_t + eps} \\\\ v\\_med\\_prev\\_t = Shift(RollingMedian(\\$volume, 20), 1)_t \\\\ gate\\_vol\\_t = \\tanh(\\max(0.0, \\frac{\\$volume\\_t}{v\\_med\\_prev\\_t + eps} - 1.0)) \\\\ Sup\\_t = (1.0 - Pos20\\_t) \\cdot WD\\_t \\cdot gate\\_vol\\_t \\\\ Res\\_t = Pos20\\_t \\cdot US\\_t \\cdot gate\\_vol\\_t \\\\ UBL\\_ASYM\\_SHADOW\\_VOL\\_20D_t = RollingMean(Sup, 20)_t - RollingMean(Res, 20)_t - 0.5 \\cdot RollingStd(Res, 20)_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 1,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "TREND_VOL_NET_SUPPORT_RATIO_20D",
+    "py_file": "L1_Stage1_PDF_Report_TREND_VOL_NET_SUPPORT_RATIO_20D.py",
+    "description": "在过去20日窗口内，筛选成交量处于前20%高分位的大成交量日，计算其成交量加权锚定价格P_anchor（四价重心的成交量加权平均）。定义分界锚点Ref为P_anchor与当前收盘价的等权平均。对于每个大成交量日，计算其四价重心相对于Ref的带符号距离（通过tanh压缩），正表示大成交量发生在分界锚点下方（支撑），负表示上方（阻力）。因子值为大成交量日的成交量乘以该距离的窗口总和除以窗口总成交量。值越大表明近期巨量越集中于现价及成本中枢下方，提供坚实支撑。",
+    "formulation": "P\\_anchor\\_t = \\frac{\\sum_{s \\in W\\_t} volume\\_s \\cdot A\\_s \\cdot IsBig\\_s}{\\sum_{s \\in W\\_t} volume\\_s \\cdot IsBig\\_s + \\epsilon} \\\\ Ref\\_t = 0.5 \\cdot P\\_anchor\\_t + 0.5 \\cdot close\\_t \\\\ SignedDist\\_s = \\tanh\\left(10.0 \\cdot \\frac{Ref\\_t - A\\_s}{Ref\\_t + \\epsilon}\\right) \\\\ TREND\\_VOL\\_NET\\_SUPPORT\\_RATIO\\_20D_t = \\frac{\\sum_{s \\in W\\_t} volume\\_s \\cdot IsBig\\_s \\cdot SignedDist\\_s}{\\sum_{s \\in W\\_t} volume\\_s + \\epsilon}",
+    "decision": true
+  },
+  {
+    "loop_idx": 1,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "LOW_VWAP_TWAP_DIFF_20D",
+    "py_file": "L1_Stage1_PDF_Report_LOW_VWAP_TWAP_DIFF_20D.py",
+    "description": "计算过去20日四价重心的成交量加权均价（VWAP）与等权时间算术均价（TWAP）的相对偏离度：1 - VWAP / TWAP。当大成交量集中在低点、缩量出现在高点时，VWAP显著低于TWAP，因子取正高值，反映低位密集吸筹支撑、无追高套牢压力；反之大成交量集中在高点时VWAP高于TWAP，因子取负值，反映高位密集派发压力。",
+    "formulation": "VWAP20\\_t = \\frac{RollingSum(A \\cdot volume, 20)_t}{RollingSum(volume, 20)_t + \\epsilon} \\\\ TWAP20\\_t = RollingMean(A, 20)_t \\\\ LOW\\_VWAP\\_TWAP\\_DIFF\\_20D_t = 1.0 - \\frac{VWAP20\\_t}{TWAP20\\_t + \\epsilon}",
+    "decision": true
+  },
+  {
+    "loop_idx": 1,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "VOL_WEIGHTED_PRICE_SKEW_40D",
+    "py_file": "L1_Stage1_PDF_Report_VOL_WEIGHTED_PRICE_SKEW_40D.py",
+    "description": "在40日滚动窗口内，以每日成交量占窗口总成交量的比例为概率权重，计算四价重心的成交量加权三阶标准中心矩（量加权价格偏度）。当大量交易活动密集堆积在底部低价区、而较高价位仅有零星缩量成交时，量加权价格分布呈显著正偏（Skew > 0），反映底部单峰筹码支撑；当巨量堆积在顶部高价区时呈负偏（Skew < 0），反映顶部套牢筹码压制。",
+    "formulation": "Vsum\\_t = \\sum_{s \\in W\\_t} volume\\_s + \\epsilon \\\\ \\mu\\_t = \\frac{\\sum_{s \\in W\\_t} volume\\_s \\cdot A\\_s}{Vsum\\_t} \\\\ var\\_t = \\frac{\\sum_{s \\in W\\_t} volume\\_s \\cdot (A\\_s - \\mu\\_t)^2}{Vsum\\_t} \\\\ std\\_t = \\sqrt{\\max(var\\_t, 0.0)} + \\epsilon \\\\ m3\\_t = \\frac{\\sum_{s \\in W\\_t} volume\\_s \\cdot (A\\_s - \\mu\\_t)^3}{Vsum\\_t} \\\\ VOL\\_WEIGHTED\\_PRICE\\_SKEW\\_40D_t = \\frac{m3\\_t}{std\\_t^3 + \\epsilon}",
+    "decision": true
+  },
+  {
+    "loop_idx": 2,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "CYQ_TRI_SURVIVAL_SUPPORT_TGRATIO_60D",
+    "py_file": "L2_Stage1_PDF_Report_CYQ_TRI_SURVIVAL_SUPPORT_TGRATIO_60D.py",
+    "description": "计算步骤：1. 计算四价重心A_s = (open+high+low+close)/4，相对量比RV_s = volume / RollingMean(volume,60)，合成换手率tau_s = (0.04*RV_s)/(1+0.04*RV_s)；2. 计算累积对数存活Lambda_t = CumSum(log(1-tau_t))；3. 对过去60日每日k，计算原始权重raw_w_{t,k} = tau_{t-k} * exp(Lambda_t - Lambda_{t-k})，归一化得w_{t,k}；4. 定义闭式三角CDF F_s(x)：在[L_s,H_s]区间，顶点A_s，分段计算；5. 计算Winner_t = sum w_{t,k} * F_{t-k}(close_t)，ASR_t = sum w_{t,k} * [F_{t-k}(1.08*close_t) - F_{t-k}(0.92*close_t)]，TGRatio5_t = (sum_{k=0}^{4} w_{t,k} * F_{t-k}(close_t)) / (Winner_t + 0.05)；6. 计算60日最高H60、最低L60，位置Pos60 = (close - L60)/(H60 - L60)；7. 因子值 = ASR_t * (1 - 2*Pos60_t) - TGRatio5_t。",
+    "formulation": "\\begin{aligned} A\\_s &= \\frac{\\$open_s + \\$high_s + \\$low_s + \\$close_s}{4.0} \\\\ RV\\_s &= \\frac{\\$volume_s}{\\text{RollingMean}(\\$volume, 60)_s + \\epsilon} \\\\ \\tau\\_s &= \\frac{0.04 \\cdot RV\\_s}{1.0 + 0.04 \\cdot RV\\_s} \\\\ \\Lambda\\_t &= \\text{CumSum}(\\log(1.0 - \\tau_t)) \\\\ \\text{raw\\_w}_{t,k} &= \\tau_{t-k} \\cdot \\exp(\\Lambda\\_t - \\Lambda_{t-k}), \\quad k=0,\\ldots,59 \\\\ w\\_{t,k} &= \\frac{\\text{raw\\_w}_{t,k}}{\\sum_{j=0}^{59} \\text{raw\\_w}_{t,j} + \\epsilon} \\\\ F\\_s(x) &= \\begin{cases} I(x > L\\_s) + 0.5 \\cdot I(x = L\\_s), & \\text{if } H\\_s - L\\_s \\le \\epsilon \\\\ 0, & \\text{if } x \\le L\\_s \\\\ 1, & \\text{if } x \\ge H\\_s \\\\ \\frac{(x - L\\_s)^2}{(H\\_s - L\\_s)(A\\_s - L\\_s) + \\epsilon}, & \\text{if } L\\_s < x \\le A\\_s \\\\ 1.0 - \\frac{(H\\_s - x)^2}{(H\\_s - L\\_s)(H\\_s - A\\_s) + \\epsilon}, & \\text{if } A\\_s < x < H\\_s \\end{cases} \\\\ \\text{Winner}_t &= \\sum_{k=0}^{59} w\\_{t,k} \\cdot F_{t-k}(\\$close_t) \\\\ \\text{ASR}_t &= \\sum_{k=0}^{59} w\\_{t,k} \\cdot \\left[ F_{t-k}(1.08 \\cdot \\$close_t) - F_{t-k}(0.92 \\cdot \\$close_t) \\right] \\\\ \\text{TGRatio5}_t &= \\frac{\\sum_{k=0}^{4} w\\_{t,k} \\cdot F_{t-k}(\\$close_t)}{\\text{Winner}_t + 0.05} \\\\ H60\\_t &= \\text{RollingMax}(\\$high, 60)_t \\\\ L60\\_t &= \\text{RollingMin}(\\$low, 60)_t \\\\ \\text{Pos60}_t &= \\frac{\\$close_t - L60\\_t}{H60\\_t - L60\\_t + \\epsilon} \\\\ \\text{CYQ\\_TRI\\_SURVIVAL\\_SUPPORT\\_TGRATIO\\_60D}_t &= \\text{ASR}_t \\cdot (1.0 - 2.0 \\cdot \\text{Pos60}_t) - \\text{TGRatio5}_t \\end{aligned}",
+    "decision": false
+  },
+  {
+    "loop_idx": 2,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "CGO_TURN_DECAY_ASYM_SPEC_60D",
+    "py_file": "L2_Stage1_PDF_Report_CGO_TURN_DECAY_ASYM_SPEC_60D.py",
+    "description": "计算步骤：1. 计算四价重心A_t，相对量比RV_t，合成换手率tau_t；2. 递推参考成本价RP_t = (1-tau_t)*RP_{t-1} + tau_t*A_t（初始RP_0=A_0）；3. 计算CGO_t = (close_t - RP_t)/RP_t；4. 计算60日简单均价MA60_t = RollingMean(A,60)，NaiveDev_t = (close_t - MA60_t)/MA60_t；5. 纯量价CGO偏移PureVolCGO_t = CGO_t - NaiveDev_t；6. 计算20日投机振幅SpecAmp20_t = RollingMean(((high-low)/close_{prev}) * RV, 20)；7. 标准化SpecZ_t = (SpecAmp20_t - RollingMean(SpecAmp20,60)) / RollingStd(SpecAmp20,60)；8. 因子值 = -PureVolCGO_t - 0.5 * max(0, -CGO_t) * max(0, SpecZ_t)。",
+    "formulation": "\\begin{aligned} A\\_t &= \\frac{\\$open_t + \\$high_t + \\$low_t + \\$close_t}{4.0} \\\\ RV\\_t &= \\frac{\\$volume_t}{\\text{RollingMean}(\\$volume, 60)_t + \\epsilon} \\\\ \\tau\\_t &= \\frac{0.04 \\cdot RV\\_t}{1.0 + 0.04 \\cdot RV\\_t} \\\\ RP\\_t &= (1.0 - \\tau\\_t) \\cdot RP_{t-1} + \\tau\\_t \\cdot A\\_t, \\quad \\text{initialized at } A_0 \\\\ CGO\\_t &= \\frac{\\$close_t - RP\\_t}{RP\\_t + \\epsilon} \\\\ MA60\\_t &= \\text{RollingMean}(A, 60)_t \\\\ NaiveDev\\_t &= \\frac{\\$close_t - MA60\\_t}{MA60\\_t + \\epsilon} \\\\ PureVolCGO\\_t &= CGO\\_t - NaiveDev\\_t \\\\ SpecAmp20\\_t &= \\text{RollingMean}\\left( \\frac{\\$high - \\$low}{\\$close_{prev} + \\epsilon} \\cdot RV, 20 \\right)_t \\\\ SpecZ\\_t &= \\frac{SpecAmp20\\_t - \\text{RollingMean}(SpecAmp20, 60)_t}{\\text{RollingStd}(SpecAmp20, 60)_t + \\epsilon} \\\\ \\text{CGO\\_TURN\\_DECAY\\_ASYM\\_SPEC\\_60D}_t &= -PureVolCGO\\_t - 0.5 \\cdot \\max(0.0, -CGO\\_t) \\cdot \\max(0.0, SpecZ\\_t) \\end{aligned}",
+    "decision": false
+  },
+  {
+    "loop_idx": 2,
+    "stage": "Stage1_PDF_Report",
+    "factor_name": "SURVIVAL_POWER_VOL_POS_60D",
+    "py_file": "L2_Stage1_PDF_Report_SURVIVAL_POWER_VOL_POS_60D.py",
+    "description": "计算步骤：1. 计算四价重心A_t，相对量比RV_t = volume / Shift(RollingMedian(volume,60),1)，合成换手率tau_t；2. 计算累积对数存活Lambda_t = CumSum(log(1-tau_t))；3. 计算60日最高H60、最低L60，位置PRP_t = (A_t - L60)/(H60 - L60)；4. 计算巨量脉冲Impulse_t = (max(0, min(RV_t,8) - 1))^1.5 * (0.5 - PRP_t)；5. 对过去60日每日k，计算原始权重raw_w_{t,k} = tau_{t-k} * exp(Lambda_t - Lambda_{t-k})，归一化得w_{t,k}；6. 因子值 = sum_{k=0}^{59} w_{t,k} * Impulse_{t-k}。",
+    "formulation": "\\begin{aligned} A\\_t &= \\frac{\\$open_t + \\$high_t + \\$low_t + \\$close_t}{4.0} \\\\ RV\\_t &= \\frac{\\$volume_t}{\\text{Shift}(\\text{RollingMedian}(\\$volume, 60), 1)_t + \\epsilon} \\\\ \\tau\\_t &= \\frac{0.04 \\cdot RV\\_t}{1.0 + 0.04 \\cdot RV\\_t} \\\\ \\Lambda\\_t &= \\text{CumSum}(\\log(1.0 - \\tau\\_t)) \\\\ H60\\_t &= \\text{RollingMax}(\\$high, 60)_t \\\\ L60\\_t &= \\text{RollingMin}(\\$low, 60)_t \\\\ PRP\\_t &= \\frac{A\\_t - L60\\_t}{H60\\_t - L60\\_t + \\epsilon} \\\\ Impulse\\_t &= \\left( \\max(0.0, \\min(RV\\_t, 8.0) - 1.0) \\right)^{1.5} \\cdot (0.5 - PRP\\_t) \\\\ \\text{raw\\_w}_{t,k} &= \\tau_{t-k} \\cdot \\exp(\\Lambda\\_t - \\Lambda_{t-k}), \\quad k=0,\\ldots,59 \\\\ w\\_{t,k} &= \\frac{\\text{raw\\_w}_{t,k}}{\\sum_{j=0}^{59} \\text{raw\\_w}_{t,j} + \\epsilon} \\\\ \\text{SURVIVAL\\_POWER\\_VOL\\_POS\\_60D}_t &= \\sum_{k=0}^{59} w\\_{t,k} \\cdot Impulse_{t-k} \\end{aligned}",
+    "decision": false
+  },
+  {
+    "loop_idx": 3,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VWAP_POSITION_20D",
+    "py_file": "L3_Stage2_Autonomous_Evolution_VWAP_POSITION_20D.py",
+    "description": "[Volume-Weighted Price Position Factor] Measures the position of the volume-weighted average price (VWAP) within the recent 20-day high-low range. Lower values indicate that volume is concentrated at lower prices (support), while higher values indicate volume concentration at higher prices (resistance). The factor is defined as 1 minus the normalized VWAP position, so that higher values correspond to stronger support and predict positive future returns.",
+    "formulation": "VWAP20_t = \\frac{\\sum_{s=t-19}^{t} A_s \\cdot volume_s}{\\sum_{s=t-19}^{t} volume_s + \\epsilon} \\\\ H20_t = \\text{RollingMax}(\\$high, 20)_t \\\\ L20_t = \\text{RollingMin}(\\$low, 20)_t \\\\ \\text{VWAP\\_POSITION\\_20D}_t = 1.0 - \\frac{VWAP20_t - L20_t}{H20_t - L20_t + \\epsilon}",
+    "decision": false
+  },
+  {
+    "loop_idx": 3,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOL_SPIKE_REVERSAL_5D",
+    "py_file": "L3_Stage2_Autonomous_Evolution_VOL_SPIKE_REVERSAL_5D.py",
+    "description": "[Volume Spike Reversal Factor] Captures the interaction between volume spikes and subsequent price reversal over a 5-day window. For each day, a volume spike is identified when volume exceeds the 80th percentile of the past 20 days. The factor computes the sum over the last 5 days of the product of the volume spike indicator, the negative return from that day to the current day (to capture reversal), and a position weight that favors spikes at low prices. A positive value indicates that volume spikes at low prices are followed by price increases (support), while volume spikes at high prices are followed by price decreases (resistance). Higher values predict positive future returns.",
+    "formulation": "Q80\\_V_t = \\text{RollingQuantile}(\\$volume, 20, q=0.80)_t \\\\ \\text{Spike}_s = I(\\$volume_s > Q80\\_V_t) \\\\ H20_t = \\text{RollingMax}(\\$high, 20)_t \\\\ L20_t = \\text{RollingMin}(\\$low, 20)_t \\\\ \\text{Pos}_s = \\frac{\\$close_s - L20_t}{H20_t - L20_t + \\epsilon} \\\\ \\text{Ret}_{s \\to t} = \\frac{\\$close_t}{\\$close_s + \\epsilon} - 1.0 \\\\ \\text{VOL\\_SPIKE\\_REVERSAL\\_5D}_t = \\sum_{s=t-4}^{t} \\text{Spike}_s \\cdot (-\\text{Ret}_{s \\to t}) \\cdot (1.0 - 2.0 \\cdot \\text{Pos}_s)",
+    "decision": false
+  },
+  {
+    "loop_idx": 3,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOL_SUPPORT_PERSISTENCE_20D",
+    "py_file": "L3_Stage2_Autonomous_Evolution_VOL_SUPPORT_PERSISTENCE_20D.py",
+    "description": "[Volume Support Persistence Factor] Measures the persistence of high-volume support by combining volume-weighted price position with a trend confirmation signal. For each day, a support signal is defined as the product of the volume-weighted price position (1 - normalized VWAP position) and the negative of the 5-day return (to capture recent price weakness). The factor is the 20-day rolling mean of this support signal, so higher values indicate persistent volume support at low prices with recent price weakness, predicting positive future returns.",
+    "formulation": "VWAP20_t = \\frac{\\sum_{s=t-19}^{t} A_s \\cdot volume_s}{\\sum_{s=t-19}^{t} volume_s + \\epsilon} \\\\ H20_t = \\text{RollingMax}(\\$high, 20)_t \\\\ L20_t = \\text{RollingMin}(\\$low, 20)_t \\\\ \\text{PosVWAP}_t = 1.0 - \\frac{VWAP20_t - L20_t}{H20_t - L20_t + \\epsilon} \\\\ \\text{Ret5}_t = \\frac{\\$close_t}{\\$close_{t-5} + \\epsilon} - 1.0 \\\\ \\text{SupportSignal}_t = \\text{PosVWAP}_t \\cdot (-\\text{Ret5}_t) \\\\ \\text{VOL\\_SUPPORT\\_PERSISTENCE\\_20D}_t = \\text{RollingMean}(\\text{SupportSignal}, 20)_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 4,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_CLIMAX_REVERSAL_10D",
+    "py_file": "L4_Stage2_Autonomous_Evolution_VOLUME_CLIMAX_REVERSAL_10D.py",
+    "description": "[Volume Climax Reversal Factor] Identifies extreme volume events (volume climaxes) at low price positions and measures the subsequent price reversal over a 10-day window. For each day, a volume climax is flagged when volume exceeds the 90th percentile of the past 60 days. The factor aggregates, over the last 10 days, the product of the climax indicator, the negative return from that day to the current day (capturing reversal), and a weight that favors climaxes at low prices. A positive value indicates that volume climaxes at low prices are followed by price increases (support), while negative values indicate climaxes at high prices followed by price decreases (resistance). Higher values predict positive future returns.",
+    "formulation": "Q90_V_t = \\text{RollingQuantile}(\\$volume, 60, q=0.90)_t \\\\ \\text{Climax}_s = I(\\$volume_s > Q90_V_t) \\\\ H60_t = \\text{RollingMax}(\\$high, 60)_t \\\\ L60_t = \\text{RollingMin}(\\$low, 60)_t \\\\ \\text{Pos}_s = \\frac{\\$close_s - L60_t}{H60_t - L60_t + \\epsilon} \\\\ \\text{Ret}_{s \\to t} = \\frac{\\$close_t}{\\$close_s + \\epsilon} - 1.0 \\\\ \\text{VOLUME\\_CLIMAX\\_REVERSAL\\_10D}_t = \\sum_{s=t-9}^{t} \\text{Climax}_s \\cdot (-\\text{Ret}_{s \\to t}) \\cdot (1.0 - 2.0 \\cdot \\text{Pos}_s)",
+    "decision": false
+  },
+  {
+    "loop_idx": 4,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_SUPPORT_STRENGTH_15D",
+    "py_file": "L4_Stage2_Autonomous_Evolution_VOLUME_SUPPORT_STRENGTH_15D.py",
+    "description": "[Volume Support Strength Factor] Aggregates volume at low prices normalized by total volume and scaled by recent price weakness over a 15-day window. For each day, a support signal is defined as the product of the volume-weighted price position (1 minus normalized VWAP position) and the negative of the 5-day return (to capture recent price weakness). The factor is the 15-day rolling mean of this support signal, so higher values indicate persistent volume support at low prices with recent price weakness, predicting positive future returns.",
+    "formulation": "VWAP15_t = \\frac{\\sum_{s=t-14}^{t} A_s \\cdot volume_s}{\\sum_{s=t-14}^{t} volume_s + \\epsilon} \\\\ H15_t = \\text{RollingMax}(\\$high, 15)_t \\\\ L15_t = \\text{RollingMin}(\\$low, 15)_t \\\\ \\text{PosVWAP}_t = 1.0 - \\frac{VWAP15_t - L15_t}{H15_t - L15_t + \\epsilon} \\\\ \\text{Ret5}_t = \\frac{\\$close_t}{\\$close_{t-5} + \\epsilon} - 1.0 \\\\ \\text{SupportSignal}_t = \\text{PosVWAP}_t \\cdot (-\\text{Ret5}_t) \\\\ \\text{VOLUME\\_SUPPORT\\_STRENGTH\\_15D}_t = \\text{RollingMean}(\\text{SupportSignal}, 15)_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 4,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_PRESSURE_BREAKOUT_20D",
+    "py_file": "L4_Stage2_Autonomous_Evolution_VOLUME_PRESSURE_BREAKOUT_20D.py",
+    "description": "[Volume Pressure Breakout Factor] Captures volume-confirmed breakouts above resistance. For each day, a resistance level is defined as the 20-day rolling maximum of high prices. A breakout is flagged when the close exceeds this resistance and volume is above its 20-day median. The factor sums, over the last 20 days, the product of the breakout indicator, the volume surge ratio (volume divided by its 20-day median), and the breakout magnitude (close minus resistance, normalized by resistance). Higher values indicate stronger volume-confirmed breakouts, predicting positive future returns.",
+    "formulation": "H20_t = \\text{RollingMax}(\\$high, 20)_t \\\\ Vmed20_t = \\text{RollingMedian}(\\$volume, 20)_t \\\\ \\text{Breakout}_s = I(\\$close_s > H20_s) \\cdot I(\\$volume_s > Vmed20_s) \\\\ \\text{VolSurge}_s = \\frac{\\$volume_s}{Vmed20_s + \\epsilon} \\\\ \\text{BreakMag}_s = \\frac{\\$close_s - H20_s}{H20_s + \\epsilon} \\\\ \\text{VOLUME\\_PRESSURE\\_BREAKOUT\\_20D}_t = \\sum_{s=t-19}^{t} \\text{Breakout}_s \\cdot \\text{VolSurge}_s \\cdot \\text{BreakMag}_s",
+    "decision": false
+  },
+  {
+    "loop_idx": 5,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_CONFIRMED_REVERSAL_5D",
+    "py_file": "L5_Stage2_Autonomous_Evolution_VOLUME_CONFIRMED_REVERSAL_5D.py",
+    "description": "[Volume-Confirmed Reversal Factor] Identifies extreme volume events at price extremes and measures subsequent short-term reversal over a 5-day window. For each day, a volume climax is flagged when volume exceeds the 90th percentile of the past 60 days. The factor aggregates, over the last 5 days, the product of the climax indicator, the negative return from that day to the current day, and a volume-weighted price position weight that favors climaxes at low prices. A positive value indicates that volume climaxes at low prices are followed by price increases (support), while negative values indicate climaxes at high prices followed by price decreases (resistance). Higher values predict positive future returns.",
+    "formulation": "Q90_V_t = \\text{RollingQuantile}(\\$volume, 60, q=0.90)_t \\\\ \\text{Climax}_s = I(\\$volume_s > Q90_V_t) \\\\ H60_t = \\text{RollingMax}(\\$high, 60)_t \\\\ L60_t = \\text{RollingMin}(\\$low, 60)_t \\\\ \\text{Pos}_s = \\frac{\\$close_s - L60_t}{H60_t - L60_t + \\epsilon} \\\\ \\text{Ret}_{s \\to t} = \\frac{\\$close_t}{\\$close_s + \\epsilon} - 1.0 \\\\ \\text{VOLUME_CONFIRMED_REVERSAL_5D}_t = \\sum_{s=t-4}^{t} \\text{Climax}_s \\cdot (-\\text{Ret}_{s \\to t}) \\cdot (1.0 - 2.0 \\cdot \\text{Pos}_s)",
+    "decision": false
+  },
+  {
+    "loop_idx": 5,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_WEIGHTED_PRICE_POSITION_10D",
+    "py_file": "L5_Stage2_Autonomous_Evolution_VOLUME_WEIGHTED_PRICE_POSITION_10D.py",
+    "description": "[Volume-Weighted Price Position Factor] Computes the volume-weighted average price position over a 10-day window, scaled by volume trend, to capture support/resistance. For each day, the volume-weighted average price (VWAP) is calculated using the four-price centroid and volume. The position of VWAP within the 10-day high-low range is inverted (1 minus normalized position) so that higher values indicate volume concentration at lower prices (support). This position is then multiplied by the volume trend ratio (recent 5-day average volume divided by 10-day average volume) to amplify signals when volume is increasing. Higher values predict positive future returns.",
+    "formulation": "A_s = \\frac{\\$open_s + \\$high_s + \\$low_s + \\$close_s}{4.0} \\\\ VWAP10_t = \\frac{\\sum_{s=t-9}^{t} A_s \\cdot volume_s}{\\sum_{s=t-9}^{t} volume_s + \\epsilon} \\\\ H10_t = \\text{RollingMax}(\\$high, 10)_t \\\\ L10_t = \\text{RollingMin}(\\$low, 10)_t \\\\ \\text{PosVWAP}_t = 1.0 - \\frac{VWAP10_t - L10_t}{H10_t - L10_t + \\epsilon} \\\\ \\text{VolTrend}_t = \\frac{\\text{RollingMean}(volume, 5)_t}{\\text{RollingMean}(volume, 10)_t + \\epsilon} \\\\ \\text{VOLUME_WEIGHTED_PRICE_POSITION_10D}_t = \\text{PosVWAP}_t \\cdot \\text{VolTrend}_t",
+    "decision": false
+  },
+  {
+    "loop_idx": 5,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_BREAKOUT_STRENGTH_10D",
+    "py_file": "L5_Stage2_Autonomous_Evolution_VOLUME_BREAKOUT_STRENGTH_10D.py",
+    "description": "[Volume Breakout Strength Factor] Measures the strength of volume-confirmed breakouts above resistance over a 10-day window. For each day, a resistance level is defined as the 10-day rolling maximum of high prices. A breakout is flagged when the close exceeds this resistance and volume is above its 10-day median. The factor sums, over the last 10 days, the product of the breakout indicator, the volume surge ratio (volume divided by its 10-day median), and the breakout magnitude (close minus resistance, normalized by resistance). Higher values indicate stronger volume-confirmed breakouts, predicting positive future returns.",
+    "formulation": "H10_t = \\text{RollingMax}(\\$high, 10)_t \\\\ Vmed10_t = \\text{RollingMedian}(\\$volume, 10)_t \\\\ \\text{Breakout}_s = I(\\$close_s > H10_s) \\cdot I(\\$volume_s > Vmed10_s) \\\\ \\text{VolSurge}_s = \\frac{\\$volume_s}{Vmed10_s + \\epsilon} \\\\ \\text{BreakMag}_s = \\frac{\\$close_s - H10_s}{H10_s + \\epsilon} \\\\ \\text{VOLUME_BREAKOUT_STRENGTH_10D}_t = \\sum_{s=t-9}^{t} \\text{Breakout}_s \\cdot \\text{VolSurge}_s \\cdot \\text{BreakMag}_s",
+    "decision": false
+  },
+  {
+    "loop_idx": 6,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_CLIMAX_SUPPORT_20D",
+    "py_file": "L6_Stage2_Autonomous_Evolution_VOLUME_CLIMAX_SUPPORT_20D.py",
+    "description": "[Volume Climax Support Factor] Identifies extreme volume events at low price positions and measures the subsequent price appreciation over a 20-day window, rewarding volume climaxes that act as support. For each day, a volume climax is flagged when volume exceeds the 80th percentile of the past 60 days. The factor aggregates, over the last 20 days, the product of the climax indicator, the return from that day to the current day, and a weight that favors climaxes at low prices. A positive value indicates that volume climaxes at low prices are followed by price increases (support). Higher values predict positive future returns.",
+    "formulation": "Q80_V_t = \\text{RollingQuantile}(\\$volume, 60, q=0.80)_t \\\\ \\text{Climax}_s = I(\\$volume_s > Q80_V_t) \\\\ H60_t = \\text{RollingMax}(\\$high, 60)_t \\\\ L60_t = \\text{RollingMin}(\\$low, 60)_t \\\\ \\text{Pos}_s = \\frac{\\$close_s - L60_t}{H60_t - L60_t + \\epsilon} \\\\ \\text{Ret}_{s \\to t} = \\frac{\\$close_t}{\\$close_s + \\epsilon} - 1.0 \\\\ \\text{VOLUME_CLIMAX_SUPPORT_20D}_t = \\sum_{s=t-19}^{t} \\text{Climax}_s \\cdot \\text{Ret}_{s \\to t} \\cdot (1.0 - 2.0 \\cdot \\text{Pos}_s)",
+    "decision": false
+  },
+  {
+    "loop_idx": 6,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_WEIGHTED_PRICE_TREND_20D",
+    "py_file": "L6_Stage2_Autonomous_Evolution_VOLUME_WEIGHTED_PRICE_TREND_20D.py",
+    "description": "[Volume-Weighted Price Trend Factor] Measures the trend in volume-weighted average price (VWAP) relative to a simple moving average over a 20-day window, capturing sustained accumulation. For each day, the VWAP is calculated using the four-price centroid and volume. The factor is the relative deviation of the 5-day moving average of VWAP from the 20-day moving average of VWAP. A positive value indicates that recent volume-weighted prices are above the longer-term average, suggesting sustained accumulation. Higher values predict positive future returns.",
+    "formulation": "A_s = \\frac{\\$open_s + \\$high_s + \\$low_s + \\$close_s}{4.0} \\\\ VWAP20_t = \\frac{\\sum_{s=t-19}^{t} A_s \\cdot volume_s}{\\sum_{s=t-19}^{t} volume_s + \\epsilon} \\\\ VWAP5_t = \\frac{\\sum_{s=t-4}^{t} A_s \\cdot volume_s}{\\sum_{s=t-4}^{t} volume_s + \\epsilon} \\\\ MA20_t = \\text{RollingMean}(VWAP20, 20)_t \\\\ \\text{VOLUME_WEIGHTED_PRICE_TREND_20D}_t = \\frac{VWAP5_t - MA20_t}{MA20_t + \\epsilon}",
+    "decision": false
+  },
+  {
+    "loop_idx": 6,
+    "stage": "Stage2_Autonomous_Evolution",
+    "factor_name": "VOLUME_BREAKOUT_CONFIRMATION_20D",
+    "py_file": "L6_Stage2_Autonomous_Evolution_VOLUME_BREAKOUT_CONFIRMATION_20D.py",
+    "description": "[Volume Breakout Confirmation Factor] Detects breakouts above resistance with volume confirmation and measures the breakout magnitude over a 20-day window, capturing Dow's equilibrium-breaking principle. For each day, a resistance level is defined as the 20-day rolling maximum of high prices. A breakout is flagged when the close exceeds this resistance and volume is above its 20-day median. The factor sums, over the last 20 days, the product of the breakout indicator, the volume surge ratio (volume divided by its 20-day median), and the breakout magnitude (close minus resistance, normalized by resistance). Higher values indicate stronger volume-confirmed breakouts, predicting positive future returns.",
+    "formulation": "H20_t = \\text{RollingMax}(\\$high, 20)_t \\\\ Vmed20_t = \\text{RollingMedian}(\\$volume, 20)_t \\\\ \\text{Breakout}_s = I(\\$close_s > H20_s) \\cdot I(\\$volume_s > Vmed20_s) \\\\ \\text{VolSurge}_s = \\frac{\\$volume_s}{Vmed20_s + \\epsilon} \\\\ \\text{BreakMag}_s = \\frac{\\$close_s - H20_s}{H20_s + \\epsilon} \\\\ \\text{VOLUME_BREAKOUT_CONFIRMATION_20D}_t = \\sum_{s=t-19}^{t} \\text{Breakout}_s \\cdot \\text{VolSurge}_s \\cdot \\text{BreakMag}_s",
+    "decision": false
+  }
+]
